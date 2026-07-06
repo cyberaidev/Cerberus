@@ -1,0 +1,57 @@
+# Cerberus local stack.
+# Usage: docker compose up --build
+#
+# The gateway falls back to in-memory backends if a service is unavailable, but
+# this compose file wires up OPA + Postgres for a realistic local run.
+
+services:
+  cerberus:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      CERBERUS_POLICY_ENGINE: opa
+      CERBERUS_OPA_URL: http://opa:8181
+      CERBERUS_AUDIT_STORE: postgres
+      CERBERUS_POSTGRES_DSN: postgresql+asyncpg://cerberus:cerberus@postgres:5432/cerberus
+      CERBERUS_POLICY_FALLBACK_LOCAL: "true"
+    depends_on:
+      opa:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  opa:
+    image: openpolicyagent/opa:latest-rootless
+    command:
+      - "run"
+      - "--server"
+      - "--addr=0.0.0.0:8181"
+      - "/policies/cerberus.rego"
+      - "/policies/permissions.rego"
+      - "--set=default_decision=/cerberus/authz"
+    ports:
+      - "8181:8181"
+    volumes:
+      - ./policies/rego:/policies:ro
+      - ./policies/rego/data:/policies/data:ro
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cerberus
+      POSTGRES_PASSWORD: cerberus
+      POSTGRES_DB: cerberus
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+      - cerberus_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cerberus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cerberus_pgdata:

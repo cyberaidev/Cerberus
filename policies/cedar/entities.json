@@ -1,0 +1,19 @@
+[
+  { "uid": { "type": "Role", "id": "readonly" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Role", "id": "operator" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Role", "id": "admin" }, "attrs": {}, "parents": [] },
+
+  { "uid": { "type": "Action", "id": "ec2:list_instances" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "s3:describe_bucket" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "ec2:start_instances" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "ec2:terminate_instances" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "secretsmanager:get_secret" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "ssm:get_parameter" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Action", "id": "data:export" }, "attrs": {}, "parents": [] },
+
+  { "uid": { "type": "Tool", "id": "ec2:list_instances" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Tool", "id": "s3:describe_bucket" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Tool", "id": "ec2:terminate_instances" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Tool", "id": "secretsmanager:get_secret" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Tool", "id": "data:export" }, "attrs": {}, "parents": [] }
+]

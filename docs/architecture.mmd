@@ -1,0 +1,55 @@
+%% Cerberus — full request-flow architecture
+%% Render on GitHub (```mermaid fenced block) or with: mmdc -i architecture.mmd -o architecture.svg
+flowchart TB
+    agent["AI agent<br/>(LangGraph cloud-ops assistant)<br/>plan → tool_gate → tools → respond"]
+
+    subgraph edge["Edge (FastAPI)"]
+        auth{{"Auth: X-API-Key<br/>server-side identity + role<br/>401 if missing/invalid"}}
+        api["POST /v1/execute"]
+    end
+
+    agent -->|"tool call + X-API-Key"| auth
+    auth -->|authenticated Actor| api
+
+    subgraph engine["CerberusEngine — DecisionEngine pipeline (most-restrictive wins: DENY &gt; REQUIRE_APPROVAL &gt; ALLOW)"]
+        direction TB
+        s1["S1 schema_validation<br/>(allow-list + jsonschema; hard halt on fail)"]
+        s2["S2 permission<br/>(local role→action, roles.json)"]
+        s3["S3 policy"]
+        s4["S4 risk_detection<br/>(RiskRegistry rules)"]
+        s5["S5 approval<br/>(ApprovalStore + token check)"]
+        s6["S6 finalize<br/>(reduce verdicts → PolicyDecision + PipelineTrace)"]
+        s1 --> s2 --> s3 --> s4 --> s5 --> s6
+    end
+
+    api --> s1
+
+    subgraph policy["PolicyEngine (pluggable)"]
+        opa["OPA / Rego (default)<br/>httpx → OPA server"]
+        cedar["Cedar (alt)<br/>cedarpy / cedar CLI<br/>fail-closed static fallback"]
+        local["LocalRoleEngine<br/>(fallback when OPA unreachable)"]
+    end
+    s3 -->|PolicyInput| opa
+    s3 -.alt.-> cedar
+    opa -.OPA down.-> local
+
+    s6 --> outcome{"Decision"}
+
+    outcome -->|ALLOW| exec["ToolExecutor<br/>(mock AWS; honors dry_run)<br/>200 + result"]
+    outcome -->|REQUIRE_APPROVAL| appr["ApprovalRequest created<br/>202 + approval_id"]
+    outcome -->|DENY| deny["Blocked — nothing executes<br/>200 + reasons"]
+
+    subgraph audit["AuditStore (hash-chained, append-only)"]
+        pg[("Postgres (default)")]
+        ddb[("DynamoDB (alt)")]
+        mem[("Memory (demo/tests)")]
+    end
+
+    exec --> audit
+    appr --> audit
+    deny --> audit
+    audit -.->|"external head anchor<br/>(head_seq, head_hash)"| anchor["Tamper-evidence:<br/>chain + anchor detects<br/>tamper / reorder / tail-truncation"]
+
+    otel["OpenTelemetry spans<br/>(FastAPI instrumentation, opt-in)"]
+    otel -.instruments.-> edge
+    otel -.instruments.-> engine

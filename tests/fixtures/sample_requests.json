@@ -1,0 +1,29 @@
+{
+  "allow_list_instances": {
+    "actor": {"actor_id": "svc-readonly-agent", "role": "readonly"},
+    "call": {"tool": "ec2:list_instances", "arguments": {"region": "us-east-1"}}
+  },
+  "deny_terminate": {
+    "actor": {"actor_id": "svc-readonly-agent", "role": "readonly"},
+    "call": {"tool": "ec2:terminate_instances", "arguments": {"instance_ids": ["i-0abc123def4567890"]}}
+  },
+  "deny_secret": {
+    "actor": {"actor_id": "svc-cloud-ops", "role": "operator"},
+    "call": {"tool": "secretsmanager:get_secret", "arguments": {"SecretId": "prod/db/password"}}
+  },
+  "approval_export": {
+    "actor": {"actor_id": "svc-cloud-ops", "role": "operator"},
+    "call": {
+      "tool": "data:export",
+      "arguments": {"dataset": "customers", "fields": ["customer_id", "email"], "format": "csv", "limit": 500}
+    }
+  },
+  "unknown_tool": {
+    "actor": {"actor_id": "svc-cloud-ops", "role": "operator"},
+    "call": {"tool": "iam:delete_everything", "arguments": {}}
+  },
+  "bad_schema": {
+    "actor": {"actor_id": "svc-readonly-agent", "role": "readonly"},
+    "call": {"tool": "s3:describe_bucket", "arguments": {"region": "us-east-1"}}
+  }
+}

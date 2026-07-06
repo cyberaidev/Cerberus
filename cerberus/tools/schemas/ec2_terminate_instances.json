@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ec2:terminate_instances arguments",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["instance_ids"],
+  "properties": {
+    "instance_ids": {
+      "type": "array",
+      "description": "Instance IDs to terminate.",
+      "items": { "type": "string", "pattern": "^i-[0-9a-f]{8,}$" },
+      "minItems": 1
+    },
+    "region": { "type": "string" },
+    "dry_run": { "type": "boolean" }
+  }
+}

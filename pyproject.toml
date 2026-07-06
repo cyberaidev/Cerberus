@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cerberus-gateway"
+version = "0.1.0"
+description = "Cerberus (codename morpheus) — policy-enforcement gateway between an AI agent and its tools/APIs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "cyberaidev" }]
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "httpx>=0.27",
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncpg>=0.29",
+    "aioboto3>=12.3",
+    "litellm>=1.34",
+    "langgraph>=0.0.40",
+    "langchain-core>=0.1.40",
+    "opentelemetry-sdk>=1.24",
+    "opentelemetry-instrumentation-fastapi>=0.45b0",
+    "opentelemetry-exporter-otlp>=1.24",
+    "structlog>=24.1",
+    "jsonschema>=4.21",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+    "moto>=5.0",
+    "ruff>=0.4",
+    "mypy>=1.9",
+]
+
+[project.scripts]
+cerberus = "cerberus.main:run"
+
+[tool.setuptools.packages.find]
+include = ["cerberus*", "agent*"]
+
+[tool.setuptools.package-data]
+cerberus = ["tools/schemas/*.json"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "integration: tests that require OPA/Postgres/Docker (skipped if unavailable)",
+    "e2e: end-to-end demo scenario tests",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+# B008: FastAPI Depends() in defaults is idiomatic.
+# E501: line length handled by formatter, not enforced hard.
+# UP042: (str, Enum) is intentional for pydantic v2 + JSON value serialization.
+ignore = ["B008", "E501", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["F401"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = false

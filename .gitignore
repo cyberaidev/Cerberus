@@ -1,0 +1,30 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+.DS_Store
+*.tfstate
+*.tfstate.backup
+.terraform/
+
+# Node (only if tooling like a mermaid CLI is added locally)
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Generated diagram raster/vector output (the .mmd sources are tracked; renders are not)
+docs/*.svg
+docs/*.png

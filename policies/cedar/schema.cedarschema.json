@@ -1,0 +1,35 @@
+{
+  "": {
+    "entityTypes": {
+      "Role": {
+        "shape": { "type": "Record", "attributes": {} }
+      },
+      "Tool": {
+        "shape": { "type": "Record", "attributes": {} }
+      }
+    },
+    "actions": {
+      "ec2:list_instances": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "s3:describe_bucket": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "ec2:start_instances": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "ec2:terminate_instances": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "secretsmanager:get_secret": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "ssm:get_parameter": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": false } } } }
+      },
+      "data:export": {
+        "appliesTo": { "principalTypes": ["Role"], "resourceTypes": ["Tool"], "context": { "type": "Record", "attributes": { "approved": { "type": "Boolean", "required": true } } } }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+%% Cerberus — data:export approval scenario (sequence)
+%% Render on GitHub (```mermaid fenced block) or with: mmdc -i data-flow.mmd -o data-flow.svg
+sequenceDiagram
+    autonumber
+    participant Agent as AI agent (operator)
+    participant GW as Cerberus gateway<br/>(/v1/execute)
+    participant PIPE as DecisionEngine pipeline
+    participant AS as ApprovalStore
+    participant Approver as Human approver (admin)
+    participant EX as ToolExecutor (mock AWS)
+    participant AUD as AuditStore (hash-chained)
+
+    Agent->>GW: POST /v1/execute {tool: data:export}<br/>X-API-Key (operator)
+    GW->>PIPE: evaluate (S1..S6)
+    Note over PIPE: data:export is sensitive + PII risk<br/>not yet approved → REQUIRE_APPROVAL
+    PIPE->>AS: create ApprovalRequest (PENDING)
+    AS-->>PIPE: approval_id
+    PIPE->>AUD: append (decision=REQUIRE_APPROVAL)
+    AUD-->>PIPE: audit_seq
+    GW-->>Agent: 202 Accepted {approval_id, risk_level}
+
+    Approver->>GW: POST /v1/approvals/{id}/approve<br/>X-API-Key (admin)
+    Note over GW: separation of duties:<br/>approver role required, self-approval rejected
+    GW->>AS: resolve → APPROVED (approver = authenticated principal)
+    AS-->>GW: ApprovalRequest (APPROVED)
+    GW-->>Approver: 200 OK (APPROVED)
+
+    Agent->>GW: POST /v1/approvals/{id}/execute<br/>X-API-Key
+    GW->>PIPE: execute_approved (re-run with valid approval token)
+    Note over PIPE: approval token valid → S5 passes<br/>finalize → ALLOW
+    PIPE->>EX: dispatch data:export
+    EX-->>PIPE: execution_result (artifact, rows_exported)
+    PIPE->>AUD: append (decision=ALLOW)
+    AUD-->>PIPE: audit_seq
+    GW-->>Agent: 200 OK {decision: ALLOW, execution_result}

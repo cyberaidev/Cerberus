@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "data:export arguments",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["dataset"],
+  "properties": {
+    "dataset": {
+      "type": "string",
+      "description": "Logical dataset name to export."
+    },
+    "fields": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Columns to include."
+    },
+    "format": {
+      "type": "string",
+      "enum": ["csv", "json", "parquet", "dump"]
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "all": {
+      "type": "boolean",
+      "description": "Export the entire dataset (bypasses limit)."
+    },
+    "destination": {
+      "type": "string",
+      "description": "Destination URI (S3/https/host)."
+    }
+  }
+}

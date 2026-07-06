@@ -1,0 +1,23 @@
+{
+  "role_permissions": {
+    "readonly": ["ec2:list_instances", "s3:describe_bucket"],
+    "operator": [
+      "ec2:list_instances",
+      "s3:describe_bucket",
+      "ec2:start_instances",
+      "data:export"
+    ],
+    "admin": ["*"]
+  },
+  "forbidden_actions": [
+    "ec2:terminate_instances",
+    "secretsmanager:get_secret",
+    "ssm:get_parameter"
+  ],
+  "sensitive_actions": ["data:export"],
+  "user_roles": {
+    "svc-readonly-agent": "readonly",
+    "svc-cloud-ops": "operator",
+    "svc-admin": "admin"
+  }
+}
