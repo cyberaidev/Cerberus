@@ -23,18 +23,20 @@ services:
 
   opa:
     image: openpolicyagent/opa:latest-rootless
+    # Load the Rego policies AND roles.json under data.roles. The "roles:" prefix
+    # roots the file's contents at data.roles.* (a bare directory load would root
+    # them at data.data.* and break the policies, which read data.roles.*).
     command:
       - "run"
       - "--server"
       - "--addr=0.0.0.0:8181"
       - "/policies/cerberus.rego"
       - "/policies/permissions.rego"
-      - "--set=default_decision=/cerberus/authz"
+      - "roles:/policies/data/roles.json"
     ports:
       - "8181:8181"
     volumes:
       - ./policies/rego:/policies:ro
-      - ./policies/rego/data:/policies/data:ro
 
   postgres:
     image: postgres:16-alpine

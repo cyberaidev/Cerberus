@@ -1,4 +1,5 @@
 """Tamper-evident audit log."""
+
 from cerberus.audit.base import AuditStore
 from cerberus.audit.chain import (
     GENESIS_PREV_HASH,

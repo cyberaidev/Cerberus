@@ -13,6 +13,7 @@ Graph: plan -> tool_gate -> tools -> respond
 If langgraph is unavailable the module still exposes ``run_goal`` via a plain
 async fallback so the demo never hard-fails.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -39,7 +40,10 @@ class AgentState:
 def offline_plan(goal: str) -> dict[str, Any]:
     g = goal.lower()
     if "terminate" in g:
-        return {"tool": "ec2:terminate_instances", "arguments": {"instance_ids": ["i-0abc123def4567890"]}}
+        return {
+            "tool": "ec2:terminate_instances",
+            "arguments": {"instance_ids": ["i-0abc123def4567890"]},
+        }
     if "secret" in g or "credential" in g or "password" in g:
         return {"tool": "secretsmanager:get_secret", "arguments": {"SecretId": "prod/db/password"}}
     if "export" in g or "download" in g or "customer" in g:

@@ -1,13 +1,18 @@
 """PostgreSQL audit store (append-only, hash-chained).
 
-Appends happen inside a locked transaction: the last row is selected
-``FOR UPDATE`` so concurrent appends serialize and each computes prev_hash from
-the true tail. ``record_hash`` carries a UNIQUE constraint. There are no UPDATE
-or DELETE code paths — the store is append-only by construction.
+Appends serialize on the always-present ``audit_head`` singleton row: each
+transaction takes ``SELECT ... FOR UPDATE`` on ``audit_head`` FIRST, so even the
+very first concurrent inserts (when ``audit_log`` is empty and a tail
+``FOR UPDATE`` would lock zero rows) are ordered. Each append then reads the true
+tail, computes prev_hash from it, inserts the row, and advances the head anchor —
+all in one transaction. ``record_hash`` carries a UNIQUE constraint. There are no
+UPDATE or DELETE code paths against ``audit_log`` — the store is append-only by
+construction.
 
 The whole module imports lazily so that unit tests never need asyncpg/SQLAlchemy
 at import time.
 """
+
 from __future__ import annotations
 
 import json
@@ -16,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from cerberus.audit.base import AuditStore
-from cerberus.audit.chain import GENESIS_PREV_HASH, compute_record_hash
+from cerberus.audit.chain import GENESIS_PREV_HASH, build_content, compute_record_hash
 from cerberus.models.audit import AuditRecord
 from cerberus.models.decisions import PolicyDecision
 from cerberus.models.enums import ActorRole, Decision, RiskLevel
@@ -121,30 +126,36 @@ class PostgresAuditStore(AuditStore):
         ts = datetime.now(UTC)
         rec_id = str(uuid.uuid4())
         async with engine.begin() as conn:
-            # Lock the tail to serialize appends.
+            # Serialize appends on the always-present audit_head singleton FIRST.
+            # On an empty audit_log the tail SELECT ... FOR UPDATE below locks
+            # zero rows, so without this two first-appends would both compute
+            # seq=1/GENESIS and one would violate the seq/record_hash uniqueness.
+            await conn.execute(text("SELECT 1 FROM audit_head WHERE id = 1 FOR UPDATE"))
+
+            # Read the true tail (now under the audit_head lock).
             tail = (
                 await conn.execute(
-                    text("SELECT seq, record_hash FROM audit_log ORDER BY seq DESC LIMIT 1 FOR UPDATE")
+                    text("SELECT seq, record_hash FROM audit_log ORDER BY seq DESC LIMIT 1")
                 )
             ).first()
             prev_hash = tail._mapping["record_hash"] if tail else GENESIS_PREV_HASH
             next_seq = (tail._mapping["seq"] + 1) if tail else 1
 
-            content = {
-                "seq": next_seq,
-                "id": rec_id,
-                "ts": ts,
-                "actor_id": actor.actor_id,
-                "actor_role": actor.role.value,
-                "tool": call.tool,
-                "arguments": call.arguments,
-                "decision": decision.decision.value,
-                "risk_level": decision.risk_level.value,
-                "reasons": decision.reasons,
-                "findings": [f.model_dump(mode="json") for f in decision.findings],
-                "dry_run": decision.dry_run,
-                "execution_result": execution_result,
-            }
+            content = build_content(
+                seq=next_seq,
+                id=rec_id,
+                ts=ts,
+                actor_id=actor.actor_id,
+                actor_role=actor.role.value,
+                tool=call.tool,
+                arguments=call.arguments,
+                decision=decision.decision.value,
+                risk_level=decision.risk_level.value,
+                reasons=decision.reasons,
+                findings=[f.model_dump(mode="json") for f in decision.findings],
+                dry_run=decision.dry_run,
+                execution_result=execution_result,
+            )
             record_hash = compute_record_hash(prev_hash, content)
 
             await conn.execute(
@@ -184,9 +195,7 @@ class PostgresAuditStore(AuditStore):
 
             # Advance the external head anchor within the same transaction.
             await conn.execute(
-                text(
-                    "UPDATE audit_head SET head_seq = :seq, head_hash = :hash WHERE id = 1"
-                ),
+                text("UPDATE audit_head SET head_seq = :seq, head_hash = :hash WHERE id = 1"),
                 {"seq": next_seq, "hash": record_hash},
             )
 
@@ -214,9 +223,7 @@ class PostgresAuditStore(AuditStore):
         engine = self._get_engine()
         async with engine.connect() as conn:
             row = (
-                await conn.execute(
-                    text("SELECT * FROM audit_log WHERE seq = :seq"), {"seq": seq}
-                )
+                await conn.execute(text("SELECT * FROM audit_log WHERE seq = :seq"), {"seq": seq})
             ).first()
         return _record_from_row(row) if row else None
 
@@ -246,9 +253,7 @@ class PostgresAuditStore(AuditStore):
 
         engine = self._get_engine()
         async with engine.connect() as conn:
-            rows = (
-                await conn.execute(text("SELECT * FROM audit_log ORDER BY seq ASC"))
-            ).fetchall()
+            rows = (await conn.execute(text("SELECT * FROM audit_log ORDER BY seq ASC"))).fetchall()
         return [_record_from_row(r) for r in rows]
 
     async def head_anchor(self) -> tuple[int, str]:
@@ -257,9 +262,7 @@ class PostgresAuditStore(AuditStore):
         engine = self._get_engine()
         async with engine.connect() as conn:
             row = (
-                await conn.execute(
-                    text("SELECT head_seq, head_hash FROM audit_head WHERE id = 1")
-                )
+                await conn.execute(text("SELECT head_seq, head_hash FROM audit_head WHERE id = 1"))
             ).first()
         if row is None:
             return 0, GENESIS_PREV_HASH

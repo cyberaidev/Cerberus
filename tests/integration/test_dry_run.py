@@ -1,4 +1,5 @@
 """Integration tests confirming dry-run produces no side effects."""
+
 import httpx
 import pytest
 
@@ -26,10 +27,13 @@ async def client(monkeypatch):
 
 
 async def test_dry_run_marks_simulated(client, sample_requests):
-    resp = await client.post("/v1/dry-run", json={
-        "actor": sample_requests["allow_list_instances"]["actor"],
-        "call": sample_requests["allow_list_instances"]["call"],
-    })
+    resp = await client.post(
+        "/v1/dry-run",
+        json={
+            "actor": sample_requests["allow_list_instances"]["actor"],
+            "call": sample_requests["allow_list_instances"]["call"],
+        },
+    )
     body = resp.json()
     assert body["dry_run"] is True
     assert body["execution_result"]["simulated"] is True
@@ -37,10 +41,13 @@ async def test_dry_run_marks_simulated(client, sample_requests):
 
 
 async def test_dry_run_still_audited(client, sample_requests):
-    await client.post("/v1/dry-run", json={
-        "actor": sample_requests["allow_list_instances"]["actor"],
-        "call": sample_requests["allow_list_instances"]["call"],
-    })
+    await client.post(
+        "/v1/dry-run",
+        json={
+            "actor": sample_requests["allow_list_instances"]["actor"],
+            "call": sample_requests["allow_list_instances"]["call"],
+        },
+    )
     audit = await client.get("/v1/audit")
     records = audit.json()
     assert len(records) == 1

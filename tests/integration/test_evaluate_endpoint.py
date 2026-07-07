@@ -1,4 +1,5 @@
 """Integration tests for the /v1/evaluate + /v1/dry-run endpoints (ASGI, in-memory)."""
+
 import httpx
 import pytest
 
@@ -43,10 +44,13 @@ async def test_evaluate_deny_unknown_tool(client, sample_requests):
 
 
 async def test_dry_run_simulates(client, sample_requests):
-    resp = await client.post("/v1/dry-run", json={
-        "actor": sample_requests["allow_list_instances"]["actor"],
-        "call": sample_requests["allow_list_instances"]["call"],
-    })
+    resp = await client.post(
+        "/v1/dry-run",
+        json={
+            "actor": sample_requests["allow_list_instances"]["actor"],
+            "call": sample_requests["allow_list_instances"]["call"],
+        },
+    )
     assert resp.status_code == 200
     body = resp.json()
     assert body["dry_run"] is True

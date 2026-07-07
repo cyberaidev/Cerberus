@@ -4,6 +4,7 @@ When the Cedar engine itself errors, the static fallback must fail CLOSED —
 mirroring LocalRoleEngine's role-permission check — rather than defaulting to
 allow. These tests call the fallback directly (no cedarpy / cedar CLI needed).
 """
+
 from cerberus.models.enums import Decision
 from cerberus.models.requests import Actor, ToolCallRequest
 from cerberus.policy.base import PolicyInput

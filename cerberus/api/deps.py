@@ -1,4 +1,5 @@
 """FastAPI dependencies."""
+
 from __future__ import annotations
 
 from cerberus.audit.base import AuditStore

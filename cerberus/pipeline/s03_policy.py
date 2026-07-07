@@ -4,6 +4,7 @@ Builds the policy input document and delegates to the configured policy engine
 (OPA by default, Cedar alternative). The engine result contributes allow/deny/
 require_approval and obligations to the decision.
 """
+
 from __future__ import annotations
 
 from cerberus.models.decisions import StageVerdict

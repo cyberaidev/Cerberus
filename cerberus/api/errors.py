@@ -1,4 +1,5 @@
 """API error handlers."""
+
 from __future__ import annotations
 
 from fastapi import FastAPI, Request

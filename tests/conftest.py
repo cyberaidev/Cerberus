@@ -4,6 +4,7 @@ Everything here runs WITHOUT Docker/OPA/Postgres: OPA is mocked with respx, the
 audit store is in-memory, and a FakePolicyEngine is available for pure pipeline
 tests.
 """
+
 from __future__ import annotations
 
 import json

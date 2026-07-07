@@ -9,6 +9,7 @@ Separation of duties is enforced here:
 * the recorded approver is the authenticated principal id — any ``approver_id``
   in the request body is ignored.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response, status

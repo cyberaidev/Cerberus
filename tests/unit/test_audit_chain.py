@@ -1,4 +1,5 @@
 """Unit tests for the audit hash chain."""
+
 import pytest
 
 from cerberus.audit.base import MemoryAuditStore
@@ -102,8 +103,11 @@ async def test_deletion_detected():
     await _seed(store, 3)
     records = await store.all_records()
     del records[1]  # drop seq=2
+    # verify_chain (no anchor) detects the interior deletion as a seq gap.
     result = verify_chain(records)
     assert result.valid is False
+    assert result.broken_at_seq == 3
+    assert "seq gap" in result.message
 
 
 async def test_empty_chain_valid():
@@ -149,14 +153,12 @@ def test_verify_chain_head_hash_mismatch():
     assert result.valid is False
 
 
-def test_verify_chain_no_anchor_misses_truncation():
+async def test_verify_chain_no_anchor_misses_truncation():
     # Documents the limitation the anchor closes: without an anchor, a truncated
     # chain still looks internally valid. This is why the store persists a head
     # anchor and verify() always passes it.
     store = MemoryAuditStore()
-    import asyncio
-
-    asyncio.run(_seed(store, 3))
+    await _seed(store, 3)
     records = store._records[:-1]  # drop the tail
     assert verify_chain(records).valid is True  # anchor-less: truncation missed
     # With the anchor, it IS caught:
@@ -164,3 +166,35 @@ def test_verify_chain_no_anchor_misses_truncation():
         records, expected_count=store._head_seq, expected_head_hash=store._head_hash
     )
     assert anchored.valid is False
+
+
+async def test_shared_content_dict_hashes_identically_across_backends():
+    # A11: the same logical record hashed via the shared build_content path (as a
+    # store would) must equal the MemoryAuditStore's build_record hash — proving
+    # all backends produce identical record hashes and cannot silently desync.
+    from cerberus.audit.chain import build_content
+
+    store = MemoryAuditStore()
+    actor = Actor(actor_id="svc", role=ActorRole.READONLY)
+    call = ToolCallRequest(tool="ec2:list_instances", arguments={"region": "us-east-1"})
+    decision = PolicyDecision(decision=Decision.ALLOW, tool=call.tool, actor_id=actor.actor_id)
+    rec = await store.append(actor, call, decision, {"ok": True})
+
+    # Rebuild the content dict the way a DB store does (enum .value coercion is
+    # normalized by canonical_payload either way) and recompute the hash.
+    content = build_content(
+        seq=rec.seq,
+        id=rec.id,
+        ts=rec.ts,
+        actor_id=rec.actor_id,
+        actor_role=rec.actor_role.value,
+        tool=rec.tool,
+        arguments=rec.arguments,
+        decision=rec.decision.value,
+        risk_level=rec.risk_level.value,
+        reasons=rec.reasons,
+        findings=[f.model_dump(mode="json") for f in rec.findings],
+        dry_run=rec.dry_run,
+        execution_result=rec.execution_result,
+    )
+    assert compute_record_hash(rec.prev_hash, content) == rec.record_hash

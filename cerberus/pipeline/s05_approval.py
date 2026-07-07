@@ -5,6 +5,7 @@ the approval threshold, unless a valid approval token has already unlocked the
 call. When an approval is required, the stage emits REQUIRE_APPROVAL (it does not
 halt — finalize will reduce verdicts).
 """
+
 from __future__ import annotations
 
 from cerberus.config import get_settings
@@ -20,7 +21,9 @@ class ApprovalStage(Stage):
         settings = get_settings()
         tool = ctx.tool_spec
         sensitive = bool(tool and tool.sensitivity == "sensitive")
-        risk_needs_approval = risk_rank(ctx.risk_level) >= risk_rank(settings.approval_risk_threshold)
+        risk_needs_approval = risk_rank(ctx.risk_level) >= risk_rank(
+            settings.approval_risk_threshold
+        )
 
         needs_approval = sensitive or risk_needs_approval
 

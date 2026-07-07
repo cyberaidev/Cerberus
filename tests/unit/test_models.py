@@ -1,4 +1,5 @@
 """Unit tests for models, enums, and reductions."""
+
 from cerberus.models.enums import (
     Decision,
     RiskLevel,
@@ -12,7 +13,9 @@ from cerberus.policy.base import PolicyResult
 
 def test_most_restrictive_ordering():
     assert most_restrictive([Decision.ALLOW, Decision.ALLOW]) == Decision.ALLOW
-    assert most_restrictive([Decision.ALLOW, Decision.REQUIRE_APPROVAL]) == Decision.REQUIRE_APPROVAL
+    assert (
+        most_restrictive([Decision.ALLOW, Decision.REQUIRE_APPROVAL]) == Decision.REQUIRE_APPROVAL
+    )
     assert most_restrictive([Decision.REQUIRE_APPROVAL, Decision.DENY]) == Decision.DENY
     assert most_restrictive([]) == Decision.ALLOW
 

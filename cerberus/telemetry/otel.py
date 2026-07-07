@@ -3,6 +3,7 @@
 Wrapped in guards so a missing/optional OTLP endpoint never breaks startup or
 tests. Telemetry is disabled by default (see settings.otel_enabled).
 """
+
 from __future__ import annotations
 
 from cerberus.config import Settings, get_settings

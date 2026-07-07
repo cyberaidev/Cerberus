@@ -4,6 +4,7 @@ Runs every risk rule, records the findings, and escalates:
   * MEDIUM or HIGH  -> REQUIRE_APPROVAL
   * CRITICAL        -> DENY (halts)
 """
+
 from __future__ import annotations
 
 from cerberus.config import get_settings
@@ -43,17 +44,15 @@ class RiskDetectionStage(Stage):
                 halted=True,
             )
 
-        if risk_rank(level) >= risk_rank(RiskLevel.MEDIUM):
+        if risk_rank(level) >= risk_rank(settings.approval_risk_threshold):
             # A valid, human-granted approval token satisfies the risk-based
-            # approval requirement (MEDIUM/HIGH). This is what lets an approved
-            # call resume successfully on /v1/approvals/{id}/execute.
+            # approval requirement (>= configured threshold). This is what lets an
+            # approved call resume successfully on /v1/approvals/{id}/execute.
             if ctx.approval_valid:
                 return self._verdict(
                     self.name,
                     Decision.ALLOW,
-                    reasons=(reasons + ["risk cleared by valid approval token"])
-                    if reasons
-                    else ["risk cleared by valid approval token"],
+                    reasons=reasons + ["risk cleared by valid approval token"],
                 )
             return self._verdict(
                 self.name,

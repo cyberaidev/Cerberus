@@ -1,7 +1,9 @@
 # Database migrations
 
-`001_init.sql` creates the append-only `audit_log` table used by the Postgres
-audit store.
+`001_init.sql` creates the append-only `audit_log` table plus the `audit_head`
+anchor row used by the Postgres audit store. `audit_head` is a single-row table
+that stores `(head_seq, head_hash)` for tail-truncation detection and is locked
+`FOR UPDATE` at the start of every append to serialize concurrent writers.
 
 When running via `docker compose`, the file is mounted into
 `/docker-entrypoint-initdb.d/` and executed automatically the first time the

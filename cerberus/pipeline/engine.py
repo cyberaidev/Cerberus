@@ -6,19 +6,22 @@ Orchestrates the six pipeline stages, produces a PolicyDecision, and (for
 Approval resumption: ``/v1/approvals/{id}/execute`` re-runs the pipeline with a
 verified approval token so the approval stage passes.
 """
+
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cerberus.audit.base import AuditStore
+from cerberus.audit.chain import _jsonable
 from cerberus.audit.factory import get_audit_store
 from cerberus.config import Settings, get_settings
 from cerberus.logging_conf import get_logger
 from cerberus.models.approvals import ApprovalRequest
 from cerberus.models.decisions import PolicyDecision
-from cerberus.models.enums import ApprovalStatus, Decision
+from cerberus.models.enums import ApprovalStatus, Decision, most_restrictive
 from cerberus.models.requests import Actor, ToolCallRequest
 from cerberus.pipeline.s01_schema import SchemaValidationStage
 from cerberus.pipeline.s02_permission import PermissionStage
@@ -39,14 +42,23 @@ logger = get_logger("cerberus.engine")
 class ApprovalStore:
     """In-memory approval store (sufficient for the MVP / demo).
 
-    Approvals expire after ``approval_ttl_seconds``. A token is only valid when
-    the referenced approval exists, is APPROVED, unexpired, and matches the tool.
+    A token unlocks a REQUIRE_APPROVAL call only when the referenced approval is
+    bound to it on every axis:
+
+      * exists and is APPROVED (not pending/denied/expired/consumed);
+      * unexpired (``expires_at`` in the future);
+      * matches the exact tool;
+      * matches the exact approved arguments (canonical comparison), so an
+        approved benign export cannot be replayed with malicious arguments;
+      * matches the authenticated actor (when an actor is supplied); and
+      * is single-use — ``consume`` flips APPROVED -> CONSUMED so a token cannot
+        be replayed a second time.
 
     PRODUCTION NOTE: this store is process-local and non-durable — pending
     approvals are lost on restart and are not shared across replicas. For
     production, back it with a durable store (e.g. a Postgres/DynamoDB table
     mirroring the AuditStore pattern) so approvals survive restarts and work
-    behind a load balancer. The interface (create/get/list/resolve/
+    behind a load balancer. The interface (create/get/list/resolve/consume/
     is_token_valid) is intentionally small to make that swap straightforward.
     """
 
@@ -54,13 +66,25 @@ class ApprovalStore:
         self.ttl_seconds = ttl_seconds
         self._store: dict[str, ApprovalRequest] = {}
 
-    def create(self, decision: PolicyDecision, actor: Actor, call: ToolCallRequest) -> ApprovalRequest:
+    @staticmethod
+    def _args_fingerprint(args: dict[str, Any] | None) -> str:
+        """Canonical, order-independent fingerprint of tool arguments.
+
+        Reuses the audit canonicalizer (``_jsonable``) so pydantic/enum/datetime
+        values normalize identically to how they are hashed in the audit chain.
+        """
+        return json.dumps(_jsonable(args or {}), sort_keys=True, separators=(",", ":"))
+
+    def create(
+        self, decision: PolicyDecision, actor: Actor, call: ToolCallRequest
+    ) -> ApprovalRequest:
         now = datetime.now(UTC)
         req = ApprovalRequest(
             id=str(uuid.uuid4()),
             created_at=now,
             expires_at=now + timedelta(seconds=self.ttl_seconds),
             actor_id=actor.actor_id,
+            role=actor.role,
             tool=call.tool,
             arguments=call.arguments,
             risk_level=decision.risk_level,
@@ -71,7 +95,12 @@ class ApprovalStore:
         return req
 
     def _expire_if_needed(self, req: ApprovalRequest) -> ApprovalRequest:
-        if req.status == ApprovalStatus.PENDING and datetime.now(UTC) > req.expires_at:
+        # Expire both PENDING and (approved-but-never-used) APPROVED requests once
+        # past their TTL, so a stale approved token cannot be replayed forever.
+        if (
+            req.status in (ApprovalStatus.PENDING, ApprovalStatus.APPROVED)
+            and datetime.now(UTC) > req.expires_at
+        ):
             req = req.model_copy(update={"status": ApprovalStatus.EXPIRED})
             self._store[req.id] = req
         return req
@@ -101,13 +130,38 @@ class ApprovalStore:
         self._store[approval_id] = updated
         return updated
 
-    def is_token_valid(self, token: str | None, call: ToolCallRequest) -> bool:
+    def consume(self, approval_id: str) -> bool:
+        """Atomically mark an APPROVED request CONSUMED. Returns True only on that
+        transition — a second call (already consumed / any other state) is False.
+        """
+        req = self.get(approval_id)
+        if req is None or req.status != ApprovalStatus.APPROVED:
+            return False
+        self._store[approval_id] = req.model_copy(update={"status": ApprovalStatus.CONSUMED})
+        return True
+
+    def is_token_valid(
+        self, token: str | None, call: ToolCallRequest, actor: Actor | None = None
+    ) -> bool:
         if not token:
             return False
-        req = self.get(token)
-        if req is None:
+        req = self.get(token)  # get() expires stale APPROVED tokens too
+        if req is None or req.status != ApprovalStatus.APPROVED:
             return False
-        return req.status == ApprovalStatus.APPROVED and req.tool == call.tool
+        if req.tool != call.tool:
+            return False
+        # Belt-and-suspenders expiry check (get() already flips it, but never
+        # trust an APPROVED token past its TTL).
+        if datetime.now(UTC) > req.expires_at:
+            return False
+        # Bind to the exact approved arguments — the core fix that stops an
+        # approved benign token from being replayed with malicious arguments.
+        if self._args_fingerprint(req.arguments) != self._args_fingerprint(call.arguments):
+            return False
+        # Bind to the authenticated actor when one is supplied.
+        if actor is not None and req.actor_id != actor.actor_id:
+            return False
+        return True
 
 
 class CerberusEngine:
@@ -145,7 +199,17 @@ class CerberusEngine:
         dry_run: bool,
         approval_token: str | None,
     ) -> PipelineContext:
-        approval_valid = self.approval_store.is_token_valid(approval_token, call)
+        approval_valid = self.approval_store.is_token_valid(approval_token, call, actor)
+        if approval_token and not approval_valid:
+            # A token was supplied but did not bind (wrong args/actor/tool, or
+            # expired/consumed). Surface it for observability without raising —
+            # the pipeline simply proceeds as if no token were present.
+            logger.warning(
+                "approval.token_mismatch",
+                token=approval_token,
+                tool=call.tool,
+                actor=actor.actor_id,
+            )
         return PipelineContext(
             actor=actor,
             call=call,
@@ -171,11 +235,11 @@ class CerberusEngine:
             await stage.run(ctx)
             if ctx.halted:
                 break
-        # Compute the reduced decision, record it as the finalize verdict so it
-        # appears in the trace, then build the final decision (trace now
+        # Reduce the prior verdicts, record the reduction as the finalize verdict
+        # so it appears in the trace, then build the final decision (trace now
         # includes the finalize stage).
-        interim = self._finalize.build_decision(ctx)
-        append_finalize_verdict(ctx, interim.decision)
+        final = most_restrictive([v.decision for v in ctx.verdicts])
+        append_finalize_verdict(ctx, final)
         decision = self._finalize.build_decision(ctx)
         logger.info(
             "pipeline.evaluated",
@@ -199,11 +263,32 @@ class CerberusEngine:
         approval_id: str | None = None
 
         if decision.decision == Decision.ALLOW:
-            execution_result = self.executor.dispatch(call, dry_run=dry_run)
-            decision = decision.model_copy(update={"execution_result": execution_result})
+            # If this ALLOW was unlocked by a valid approval token, spend the
+            # token exactly once. A real dry-run must NOT consume the token.
+            if (
+                ctx.approval_valid
+                and approval_token
+                and not dry_run
+                and not self.approval_store.consume(approval_token)
+            ):
+                # Lost the race / already consumed -> refuse to dispatch.
+                decision = decision.model_copy(
+                    update={
+                        "decision": Decision.DENY,
+                        "reasons": [*decision.reasons, "approval token already consumed"],
+                    }
+                )
+            else:
+                execution_result = self.executor.dispatch(call, dry_run=dry_run)
+                decision = decision.model_copy(update={"execution_result": execution_result})
         elif decision.decision == Decision.REQUIRE_APPROVAL:
-            approval = self.approval_store.create(decision, actor, call)
-            approval_id = approval.id
+            if dry_run:
+                # Preview only: mint a non-persisted id so the response shape is
+                # unchanged, but do NOT create a real, approvable request.
+                approval_id = str(uuid.uuid4())
+            else:
+                approval = self.approval_store.create(decision, actor, call)
+                approval_id = approval.id
             decision = decision.model_copy(update={"approval_id": approval_id})
 
         # Always audit the decision (allow/deny/approval), including dry-runs.
@@ -220,30 +305,23 @@ class CerberusEngine:
         return decision
 
     async def execute_approved(self, approval_id: str) -> PolicyDecision | None:
-        """Resume execution for an approved request by re-running the pipeline."""
+        """Resume execution for an approved request by re-running the pipeline.
+
+        The actor is rebuilt from the role captured on the approval at creation
+        time (the authenticated identity), NOT re-derived from roles.json — so an
+        approval never silently escalates or de-escalates. Because the call is
+        rebuilt from ``req.arguments``, the token's argument fingerprint matches
+        by construction and the single-use consume runs exactly once.
+        """
         req = self.approval_store.get(approval_id)
         if req is None or req.status != ApprovalStatus.APPROVED:
             return None
-        actor = Actor(actor_id=req.actor_id, role=_role_for(req.actor_id))
+        if req.role is None:
+            # Cannot safely resume without the authenticated role.
+            return None
+        actor = Actor(actor_id=req.actor_id, role=req.role)
         call = ToolCallRequest(tool=req.tool, arguments=req.arguments)
         return await self.execute(actor, call, dry_run=False, approval_token=approval_id)
-
-
-def _role_for(actor_id: str):
-    """Resolve an actor's role from the roles data (defaults to operator).
-
-    Approval resumption doesn't carry the original Actor object, so we look up
-    the role by service id; the permission stage re-verifies regardless.
-    """
-    from cerberus.models.enums import ActorRole
-    from cerberus.policy.opa_engine import load_roles_data
-
-    roles = load_roles_data()
-    role_name = roles.get("user_roles", {}).get(actor_id, "operator")
-    try:
-        return ActorRole(role_name)
-    except ValueError:
-        return ActorRole.OPERATOR
 
 
 _ENGINE_SINGLETON: CerberusEngine | None = None

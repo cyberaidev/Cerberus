@@ -1,4 +1,5 @@
 """Risk rule registry — evaluates all rules and aggregates findings."""
+
 from __future__ import annotations
 
 from functools import lru_cache

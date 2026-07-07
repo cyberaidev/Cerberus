@@ -7,6 +7,7 @@ performing no side effects.
 In a production deployment the ``_HANDLERS`` map would call ``aioboto3``
 clients; here we keep deterministic fixtures so the demo and tests are offline.
 """
+
 from __future__ import annotations
 
 from typing import Any

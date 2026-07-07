@@ -1,4 +1,5 @@
 """Unit tests for the permission (defense-in-depth) stage."""
+
 import pytest
 
 from cerberus.models.enums import ActorRole, Decision

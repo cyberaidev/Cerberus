@@ -1,4 +1,5 @@
 """Approval workflow models."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -6,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from cerberus.models.enums import ApprovalStatus, RiskLevel
+from cerberus.models.enums import ActorRole, ApprovalStatus, RiskLevel
 
 
 class ApprovalRequest(BaseModel):
@@ -21,6 +22,11 @@ class ApprovalRequest(BaseModel):
     status: ApprovalStatus = ApprovalStatus.PENDING
     resolved_by: str | None = None
     resolved_at: datetime | None = None
+    # The authenticated role of the originating actor, captured at creation so
+    # execute_approved can rebuild the trusted Actor without re-deriving from
+    # roles.json (which would fail open to OPERATOR). Optional for backward
+    # compatibility with any previously-serialized approvals.
+    role: ActorRole | None = None
 
 
 class ApprovalDecision(BaseModel):

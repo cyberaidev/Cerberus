@@ -4,6 +4,7 @@ ALLOW            -> 200 + dispatch result
 REQUIRE_APPROVAL -> 202 + approval_id
 DENY             -> 200 (with decision body; no execution)
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response, status

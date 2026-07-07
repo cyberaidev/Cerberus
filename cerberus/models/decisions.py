@@ -1,4 +1,5 @@
 """Decision / trace models produced by the pipeline."""
+
 from __future__ import annotations
 
 from typing import Any

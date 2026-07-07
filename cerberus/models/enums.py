@@ -1,4 +1,5 @@
 """Enumerations used throughout Cerberus."""
+
 from __future__ import annotations
 
 from enum import Enum
@@ -61,6 +62,8 @@ class ApprovalStatus(str, Enum):
     APPROVED = "APPROVED"
     DENIED = "DENIED"
     EXPIRED = "EXPIRED"
+    # Terminal state after a valid approval token has been used exactly once.
+    CONSUMED = "CONSUMED"
 
 
 class ActorRole(str, Enum):

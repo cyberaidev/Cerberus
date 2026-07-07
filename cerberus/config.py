@@ -2,13 +2,14 @@
 
 All settings can be overridden with environment variables prefixed ``CERBERUS_``.
 """
+
 from __future__ import annotations
 
 import json
 from functools import lru_cache
 from typing import Annotated, Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from cerberus.models.enums import ActorRole, AuditStoreType, PolicyEngineType, RiskLevel
@@ -21,6 +22,11 @@ DEV_API_KEYS: dict[str, dict[str, str]] = {
     "dev-operator-key": {"principal_id": "svc-cloud-ops", "role": "operator"},
     "dev-admin-key": {"principal_id": "svc-admin", "role": "admin"},
 }
+
+# Environments where the dev-only conveniences (auth disabled / dev API keys)
+# are permitted. Anywhere else, these must fail fast rather than silently run
+# insecurely.
+DEV_ALLOWED_ENVS = {"local", "test"}
 
 
 class Settings(BaseSettings):
@@ -75,9 +81,31 @@ class Settings(BaseSettings):
             return [v.strip() for v in value.split(",") if v.strip()]
         return value
 
+    @model_validator(mode="after")
+    def _guard_dev_defaults(self) -> Settings:
+        # Fail fast (at construction) if auth is disabled outside a dev env.
+        if self.auth_disabled and self.env not in DEV_ALLOWED_ENVS:
+            raise RuntimeError(
+                f"CERBERUS_AUTH_DISABLED=true is only permitted when CERBERUS_ENV is one "
+                f"of {sorted(DEV_ALLOWED_ENVS)}; got env='{self.env}'. Configure API keys "
+                f"and enable auth for non-dev environments."
+            )
+        return self
+
     def effective_api_keys(self) -> dict[str, dict[str, str]]:
-        """Return configured API keys, or the documented dev defaults if none set."""
-        return self.api_keys if self.api_keys else dict(DEV_API_KEYS)
+        """Return configured API keys, or the documented dev defaults if none set.
+
+        The dev defaults are only allowed in a dev env; anywhere else, running
+        without explicit CERBERUS_API_KEYS is a misconfiguration and fails fast.
+        """
+        if self.api_keys:
+            return self.api_keys
+        if self.env not in DEV_ALLOWED_ENVS:
+            raise RuntimeError(
+                f"No CERBERUS_API_KEYS configured and CERBERUS_ENV='{self.env}' is not a dev "
+                f"environment ({sorted(DEV_ALLOWED_ENVS)}); refusing to use dev default keys."
+            )
+        return dict(DEV_API_KEYS)
 
     # Policy engine
     policy_engine: PolicyEngineType = PolicyEngineType.OPA

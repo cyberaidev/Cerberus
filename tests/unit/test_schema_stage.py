@@ -1,4 +1,5 @@
 """Unit tests for the schema validation stage."""
+
 import pytest
 
 from cerberus.models.enums import Decision

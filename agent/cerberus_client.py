@@ -7,6 +7,7 @@ Supports two transports:
 Both expose ``execute`` which returns a PolicyDecision-shaped dict and transparently
 handles the 202 REQUIRE_APPROVAL response.
 """
+
 from __future__ import annotations
 
 from typing import Any

@@ -3,6 +3,7 @@
 Selects the configured backend. Falls back to the in-memory store so the app
 and tests never hard-fail when Postgres/DynamoDB are unavailable.
 """
+
 from __future__ import annotations
 
 from cerberus.audit.base import AuditStore, MemoryAuditStore

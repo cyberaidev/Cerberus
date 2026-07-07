@@ -1,4 +1,5 @@
 """Pipeline stage base class and shared context."""
+
 from __future__ import annotations
 
 import abc
@@ -56,8 +57,7 @@ class Stage(abc.ABC):
     name: str = "stage"
 
     @abc.abstractmethod
-    async def _run(self, ctx: PipelineContext) -> StageVerdict:
-        ...
+    async def _run(self, ctx: PipelineContext) -> StageVerdict: ...
 
     async def run(self, ctx: PipelineContext) -> StageVerdict:
         start = time.perf_counter()

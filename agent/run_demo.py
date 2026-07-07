@@ -11,6 +11,7 @@ Finally it verifies the audit chain and asserts it is intact.
 
 Runs standalone with no AWS creds, no OPA, no Postgres, and no LLM key.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -30,8 +31,10 @@ def _hr(title: str) -> None:
 
 
 def _print_decision(label: str, decision: dict) -> None:
-    print(f"[{label}] tool={decision.get('tool')} decision={decision.get('decision')} "
-          f"risk={decision.get('risk_level')} audit_seq={decision.get('audit_seq')}")
+    print(
+        f"[{label}] tool={decision.get('tool')} decision={decision.get('decision')} "
+        f"risk={decision.get('risk_level')} audit_seq={decision.get('audit_seq')}"
+    )
     for r in decision.get("reasons", []):
         print(f"    - {r}")
     if decision.get("execution_result"):
@@ -98,11 +101,15 @@ async def main() -> int:
     _hr("Audit chain verification")
     records = await engine.audit_store.list(limit=100)
     for rec in records:
-        print(f"  seq={rec.seq} tool={rec.tool} decision={rec.decision.value} "
-              f"hash={rec.record_hash[:12]}... prev={rec.prev_hash[:12]}...")
+        print(
+            f"  seq={rec.seq} tool={rec.tool} decision={rec.decision.value} "
+            f"hash={rec.record_hash[:12]}... prev={rec.prev_hash[:12]}..."
+        )
     verify = await client.verify_audit()
-    print(f"\n  AUDIT VERIFY: valid={verify['valid']} records={verify['record_count']} "
-          f"message='{verify['message']}'")
+    print(
+        f"\n  AUDIT VERIFY: valid={verify['valid']} records={verify['record_count']} "
+        f"message='{verify['message']}'"
+    )
     assert verify["valid"] is True, "audit chain must verify"
 
     _hr("DEMO COMPLETE — all scenarios behaved as expected; audit chain intact.")

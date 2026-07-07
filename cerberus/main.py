@@ -1,4 +1,5 @@
 """Cerberus FastAPI application factory + entrypoint."""
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -26,6 +27,10 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
     setup_telemetry(settings)
+    if settings.auth_disabled:
+        logger.warning("cerberus.auth_disabled", env=settings.env)
+    if not settings.api_keys:
+        logger.warning("cerberus.dev_api_keys_active", env=settings.env)
     engine = get_engine()
     logger.info(
         "cerberus.startup",

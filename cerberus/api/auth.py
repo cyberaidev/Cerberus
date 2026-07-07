@@ -15,7 +15,10 @@ API keys are a JSON map ``{api_key: {"principal_id": ..., "role": ...}}`` suppli
 via ``CERBERUS_API_KEYS``; when unset, the documented ``DEV_API_KEYS`` defaults
 apply so local runs work out of the box.
 """
+
 from __future__ import annotations
+
+import hmac
 
 from fastapi import Depends, Header, HTTPException, Request, status
 
@@ -44,13 +47,21 @@ def _resolve_key(settings: Settings, api_key: str | None) -> AuthenticatedPrinci
             headers={"WWW-Authenticate": settings.api_key_header},
         )
     keys = settings.effective_api_keys()
-    entry = keys.get(api_key)
-    if entry is None:
+    # Constant-time comparison over all configured keys. We never `break` on a
+    # match so the loop cost does not reveal how far in the map a valid key sits;
+    # on a miss we do a symmetric dummy compare so hit/miss timing is comparable.
+    matched: dict[str, str] | None = None
+    for known_key, entry in keys.items():
+        if hmac.compare_digest(known_key, api_key):
+            matched = entry
+    if matched is None:
+        hmac.compare_digest(api_key, api_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid API key",
             headers={"WWW-Authenticate": settings.api_key_header},
         )
+    entry = matched
     try:
         role = ActorRole(entry["role"])
     except (KeyError, ValueError) as exc:
@@ -58,9 +69,7 @@ def _resolve_key(settings: Settings, api_key: str | None) -> AuthenticatedPrinci
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="misconfigured API key entry",
         ) from exc
-    return AuthenticatedPrincipal(
-        principal_id=entry["principal_id"], role=role, via="api_key"
-    )
+    return AuthenticatedPrincipal(principal_id=entry["principal_id"], role=role, via="api_key")
 
 
 async def authenticate(

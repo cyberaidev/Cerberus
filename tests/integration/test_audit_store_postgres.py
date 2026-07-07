@@ -3,6 +3,7 @@
 Marked @pytest.mark.integration and skipped automatically when a Postgres DSN is
 not reachable (no Docker required for the default suite).
 """
+
 import os
 
 import pytest
@@ -54,3 +55,26 @@ async def test_postgres_append_and_verify(pg_store):
     head_seq, head_hash = await pg_store.head_anchor()
     assert head_seq == rec2.seq
     assert head_hash == rec2.record_hash
+
+
+async def test_postgres_concurrent_appends_serialize(pg_store):
+    # Regression guard for A5: concurrent appends (including the first, when the
+    # table may be empty) must serialize on the audit_head row lock and produce a
+    # contiguous, verifiable chain with no seq/hash collisions.
+    import asyncio
+
+    actor = Actor(actor_id="svc", role=ActorRole.READONLY)
+    call = ToolCallRequest(tool="ec2:list_instances", arguments={"region": "us-east-1"})
+    decision = PolicyDecision(decision=Decision.ALLOW, tool=call.tool, actor_id=actor.actor_id)
+
+    n = 12
+    recs = await asyncio.gather(
+        *(pg_store.append(actor, call, decision, {"i": i}) for i in range(n))
+    )
+    seqs = sorted(r.seq for r in recs)
+    # Contiguous seqs (starting from the pre-existing tail), no duplicates.
+    assert len(set(seqs)) == n
+    assert seqs == list(range(seqs[0], seqs[0] + n))
+
+    result = await pg_store.verify()
+    assert result.valid is True

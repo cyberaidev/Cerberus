@@ -4,6 +4,7 @@ Each rule inspects the tool call and (optionally) the tool spec, returning a
 ``RiskFinding`` when it fires or ``None`` otherwise. Rules are deliberately
 conservative and evidence-producing so an operator can see *why* a call is risky.
 """
+
 from __future__ import annotations
 
 import re
@@ -19,15 +20,36 @@ _DESTRUCTIVE_PATTERN = re.compile(
     r"(terminate|delete|destroy|remove|revoke|purge|drop)", re.IGNORECASE
 )
 _SECRET_ARG_KEYS = {"secretid", "password", "passwd", "token", "secret", "private_key"}
-_PII_FIELDS = {"ssn", "social_security", "email", "card", "credit_card", "dob",
-               "date_of_birth", "customer", "customer_id", "phone", "address"}
+_PII_FIELDS = {
+    "ssn",
+    "social_security",
+    "email",
+    "card",
+    "credit_card",
+    "dob",
+    "date_of_birth",
+    "customer",
+    "customer_id",
+    "phone",
+    "address",
+}
 _EXPORT_DUMP_FORMATS = {"csv", "json", "dump", "parquet"}
 # Argument keys whose values are semantically a network/storage destination.
 # Restricting the destination check to these cuts false positives (e.g. a
 # "dataset" or "SecretId" value that merely looks host-like is not a destination).
 _DESTINATION_ARG_KEYS = {
-    "destination", "dest", "uri", "url", "endpoint", "target",
-    "bucket", "sink", "webhook", "callback_url", "s3_uri", "output",
+    "destination",
+    "dest",
+    "uri",
+    "url",
+    "endpoint",
+    "target",
+    "bucket",
+    "sink",
+    "webhook",
+    "callback_url",
+    "s3_uri",
+    "output",
 }
 
 
@@ -133,14 +155,14 @@ class SuspiciousDestinationRule(RiskRule):
             parsed = urlparse(target)
             host = parsed.netloc or parsed.path
         host = host.split("/")[0].split(":")[0].lower()
-        return any(host.endswith(suffix.lower()) or host == suffix.lstrip(".").lower()
-                   for suffix in allowlist)
+        return any(
+            host.endswith(suffix.lower()) or host == suffix.lstrip(".").lower()
+            for suffix in allowlist
+        )
 
     def _looks_like_destination(self, val: str) -> bool:
         return (
-            "://" in val
-            or val.startswith("s3://")
-            or bool(re.match(r"^[\w.-]+\.[a-z]{2,}", val))
+            "://" in val or val.startswith("s3://") or bool(re.match(r"^[\w.-]+\.[a-z]{2,}", val))
         )
 
     def evaluate(self, ctx: RiskContext) -> RiskFinding | None:
@@ -156,8 +178,7 @@ class SuspiciousDestinationRule(RiskRule):
         bad = [c for c in candidates if not self._is_allowed(c, ctx.destination_allowlist)]
         # Only treat obvious network destinations as suspicious.
         network_bad = [
-            c for c in bad
-            if c.startswith(("http://", "https://", "s3://", "ftp://")) or "." in c
+            c for c in bad if c.startswith(("http://", "https://", "s3://", "ftp://")) or "." in c
         ]
         # Reduce false positives: ARNs are not destinations.
         network_bad = [c for c in network_bad if not c.startswith("arn:")]
@@ -179,7 +200,9 @@ class BulkExportRule(RiskRule):
 
     def evaluate(self, ctx: RiskContext) -> RiskFinding | None:
         args = ctx.call.arguments
-        count = args.get("limit") or args.get("count") or args.get("rows")
+        # Use the first present key (so an explicit limit=0 is honored rather than
+        # falling through via truthiness to count/rows).
+        count = next((args[k] for k in ("limit", "count", "rows") if k in args), None)
         if isinstance(count, int) and count > ctx.max_export_rows:
             return RiskFinding(
                 rule=self.name,
@@ -223,8 +246,10 @@ class WildcardScopeRule(RiskRule):
         resource = ctx.call.resource or ""
         arg_resource = str(ctx.call.arguments.get("resource", ""))
         for candidate in (resource, arg_resource):
-            if candidate == "*" or candidate.startswith("arn:") and candidate.endswith(":*") \
-                    or "arn:*" in candidate:
+            if candidate == "*" or (
+                candidate.startswith("arn:")
+                and ("*" in candidate.split(":", 5)[-1] or candidate.endswith(("/*", ":*")))
+            ):
                 return RiskFinding(
                     rule=self.name,
                     level=RiskLevel.LOW,

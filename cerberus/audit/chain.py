@@ -7,6 +7,7 @@ record_hash = sha256(prev_hash + sha256(canonical_payload).hexdigest()).hexdiges
 
 genesis prev_hash = "0" * 64
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -35,6 +36,47 @@ _CONTENT_FIELDS = (
     "dry_run",
     "execution_result",
 )
+
+
+def build_content(
+    *,
+    seq: int,
+    id: str,
+    ts: Any,
+    actor_id: str,
+    actor_role: Any,
+    tool: str,
+    arguments: Any,
+    decision: Any,
+    risk_level: Any,
+    reasons: Any,
+    findings: Any,
+    dry_run: bool,
+    execution_result: Any,
+) -> dict[str, Any]:
+    """Build the canonical content dict that participates in the hash.
+
+    Single source of truth for the audit content shape across all backends
+    (Memory/Postgres/DynamoDB). Callers pass raw model objects / enum values;
+    ``canonical_payload`` normalizes them via ``_jsonable`` when hashing, so the
+    same logical record hashes identically regardless of backend. DB-insert
+    serialization (json.dumps, enum.value) stays separate in each store.
+    """
+    return {
+        "seq": seq,
+        "id": id,
+        "ts": ts,
+        "actor_id": actor_id,
+        "actor_role": actor_role,
+        "tool": tool,
+        "arguments": arguments,
+        "decision": decision,
+        "risk_level": risk_level,
+        "reasons": reasons,
+        "findings": findings,
+        "dry_run": dry_run,
+        "execution_result": execution_result,
+    }
 
 
 def _to_iso_utc(ts: datetime) -> str:

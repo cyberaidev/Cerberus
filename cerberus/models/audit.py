@@ -1,4 +1,5 @@
 """Audit record models (tamper-evident hash chain)."""
+
 from __future__ import annotations
 
 from datetime import datetime

@@ -4,6 +4,7 @@ Runs with auth ENABLED (the secure default) to prove the full ALLOW / DENY /
 DENY(critical) / approval->execute sequence works with real API-key auth and
 separation of duties, and that the audit chain verifies.
 """
+
 import httpx
 import pytest
 
@@ -43,29 +44,21 @@ async def test_full_demo_sequence(client, sample_requests):
     assert r1.json()["execution_result"]["count"] == 2
 
     # 2. DENY (forbidden destructive) — readonly key can't be escalated via body
-    r2 = await client.post(
-        "/v1/execute", json=sample_requests["deny_terminate"], headers=READONLY
-    )
+    r2 = await client.post("/v1/execute", json=sample_requests["deny_terminate"], headers=READONLY)
     assert r2.status_code == 200 and r2.json()["decision"] == "DENY"
     assert r2.json().get("execution_result") is None
 
     # 3. DENY (critical secrets access)
-    r3 = await client.post(
-        "/v1/execute", json=sample_requests["deny_secret"], headers=OPERATOR
-    )
+    r3 = await client.post("/v1/execute", json=sample_requests["deny_secret"], headers=OPERATOR)
     assert r3.status_code == 200 and r3.json()["decision"] == "DENY"
     assert r3.json()["risk_level"] == "CRITICAL"
 
     # 4. REQUIRE_APPROVAL (operator) -> admin approves -> execute
-    r4 = await client.post(
-        "/v1/execute", json=sample_requests["approval_export"], headers=OPERATOR
-    )
+    r4 = await client.post("/v1/execute", json=sample_requests["approval_export"], headers=OPERATOR)
     assert r4.status_code == 202
     approval_id = r4.json()["approval_id"]
 
-    approve = await client.post(
-        f"/v1/approvals/{approval_id}/approve", json={}, headers=ADMIN
-    )
+    approve = await client.post(f"/v1/approvals/{approval_id}/approve", json={}, headers=ADMIN)
     assert approve.status_code == 200
 
     executed = await client.post(f"/v1/approvals/{approval_id}/execute", headers=ADMIN)

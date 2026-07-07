@@ -1,4 +1,5 @@
 """Audit store interface and shared append logic."""
+
 from __future__ import annotations
 
 import abc
@@ -6,10 +7,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from cerberus.audit.chain import GENESIS_PREV_HASH, compute_record_hash
+from cerberus.audit.chain import GENESIS_PREV_HASH, build_content, compute_record_hash
 from cerberus.models.audit import AuditRecord, AuditVerifyResult
 from cerberus.models.decisions import PolicyDecision
-from cerberus.models.enums import ActorRole
 from cerberus.models.requests import Actor, ToolCallRequest
 
 
@@ -23,9 +23,28 @@ def build_record(
     ts: datetime | None = None,
 ) -> AuditRecord:
     ts = ts or datetime.now(UTC)
-    partial = AuditRecord(
+    rec_id = str(uuid.uuid4())
+    # Hash over the shared canonical content dict (single source of truth across
+    # all backends), then attach the storage-level prev_hash/record_hash.
+    content = build_content(
         seq=seq,
-        id=str(uuid.uuid4()),
+        id=rec_id,
+        ts=ts,
+        actor_id=actor.actor_id,
+        actor_role=actor.role,
+        tool=call.tool,
+        arguments=call.arguments,
+        decision=decision.decision,
+        risk_level=decision.risk_level,
+        reasons=decision.reasons,
+        findings=decision.findings,
+        dry_run=decision.dry_run,
+        execution_result=execution_result,
+    )
+    record_hash = compute_record_hash(prev_hash, content)
+    return AuditRecord(
+        seq=seq,
+        id=rec_id,
         ts=ts,
         actor_id=actor.actor_id,
         actor_role=actor.role,
@@ -37,11 +56,9 @@ def build_record(
         findings=decision.findings,
         dry_run=decision.dry_run,
         prev_hash=prev_hash,
-        record_hash="",  # placeholder, computed below
+        record_hash=record_hash,
         execution_result=execution_result,
     )
-    record_hash = compute_record_hash(prev_hash, partial)
-    return partial.model_copy(update={"record_hash": record_hash})
 
 
 class AuditStore(abc.ABC):
@@ -54,28 +71,22 @@ class AuditStore(abc.ABC):
         call: ToolCallRequest,
         decision: PolicyDecision,
         execution_result: dict[str, Any] | None = None,
-    ) -> AuditRecord:
-        ...
+    ) -> AuditRecord: ...
 
     @abc.abstractmethod
-    async def get(self, seq: int) -> AuditRecord | None:
-        ...
+    async def get(self, seq: int) -> AuditRecord | None: ...
 
     @abc.abstractmethod
-    async def list(self, limit: int = 100, offset: int = 0) -> list[AuditRecord]:
-        ...
+    async def list(self, limit: int = 100, offset: int = 0) -> list[AuditRecord]: ...
 
     @abc.abstractmethod
-    async def count(self) -> int:
-        ...
+    async def count(self) -> int: ...
 
     @abc.abstractmethod
-    async def all_records(self) -> list[AuditRecord]:
-        ...
+    async def all_records(self) -> list[AuditRecord]: ...
 
     @abc.abstractmethod
-    async def latest_hash(self) -> str:
-        ...
+    async def latest_hash(self) -> str: ...
 
     async def head_anchor(self) -> tuple[int, str]:
         """Return the independently-persisted (expected_count, head_hash).
@@ -175,10 +186,3 @@ class MemoryAuditStore(AuditStore):
         for _ in range(drop_last):
             if self._records:
                 self._records.pop()
-
-
-# Fixed role coercion helper (used by stores that read strings from a DB).
-def coerce_role(value: str | ActorRole) -> ActorRole:
-    if isinstance(value, ActorRole):
-        return value
-    return ActorRole(value)

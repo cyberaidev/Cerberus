@@ -31,6 +31,10 @@ permit (
 when { context.approved == true };
 
 // Hard denials — these override every permit above.
+// IMPORTANT: this forbid set is a MANUAL mirror of
+// policies/rego/data/roles.json -> "forbidden_actions". The Python CedarEngine
+// derives its authoritative forbidden/sensitive sets from roles.json at runtime;
+// keep these blocks in sync (tests/unit/test_cedar_engine.py enforces this).
 forbid (
     principal,
     action == Action::"ec2:terminate_instances",

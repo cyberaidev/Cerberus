@@ -4,8 +4,7 @@
 
 > Codename **morpheus**
 
-[![build](https://img.shields.io/badge/build-passing-brightgreen)](#quick-start-offline-no-docker)
-[![tests](https://img.shields.io/badge/tests-82%20passed-brightgreen)](#quick-start-offline-no-docker)
+[![CI](https://github.com/cyberaidev/Cerberus/actions/workflows/ci.yml/badge.svg)](https://github.com/cyberaidev/Cerberus/actions/workflows/ci.yml)
 [![security review](https://img.shields.io/badge/security%20review-96%2F100-brightgreen)](docs/SECURITY.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
@@ -145,9 +144,13 @@ demo/tests set `CERBERUS_AUTH_DISABLED=true` (then the actor comes from the body
 ```bash
 curl -s localhost:8080/v1/execute \
   -H 'content-type: application/json' -H 'X-API-Key: dev-readonly-key' -d '{
+  "actor": {"actor_id": "svc-readonly-agent", "role": "readonly"},
   "call": {"tool": "ec2:list_instances", "arguments": {"region": "us-east-1"}}
 }' | python3 -m json.tool
 ```
+
+> The body `actor` is required by the request model and is validated, but it is
+> **not** trusted for authorization — the role comes from the `X-API-Key`.
 
 ## Configuration
 
@@ -157,6 +160,12 @@ engine (`opa`/`cedar`), audit store (`memory`/`postgres`/`dynamodb`), risk
 thresholds, and telemetry. The gateway degrades gracefully: if OPA or the database
 is unreachable it falls back to a built-in local engine / in-memory store so it
 keeps enforcing policy.
+
+`CERBERUS_DESTINATION_ALLOWLIST` (the exfiltration-check allow-list) must be a
+**JSON array**, e.g. `[".internal","localhost"]` — a comma-separated value fails
+to parse at startup. `CERBERUS_AUTH_DISABLED=true` and the dev default API keys
+are only permitted when `CERBERUS_ENV` is `local` or `test`; any other env fails
+fast at startup unless real `CERBERUS_API_KEYS` are configured.
 
 > The in-memory `ApprovalStore` is fine for the MVP/demo; for production, back
 > approvals with a durable store (Postgres/DynamoDB) so pending approvals survive

@@ -1,4 +1,5 @@
 """Policy engine interface and shared data structures."""
+
 from __future__ import annotations
 
 import abc
@@ -68,8 +69,7 @@ class PolicyEngine(abc.ABC):
     name: str = "base"
 
     @abc.abstractmethod
-    async def evaluate(self, policy_input: PolicyInput) -> PolicyResult:
-        ...
+    async def evaluate(self, policy_input: PolicyInput) -> PolicyResult: ...
 
     async def health(self) -> bool:
         return True

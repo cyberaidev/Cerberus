@@ -36,12 +36,29 @@ DEMO COMPLETE — all scenarios behaved as expected; audit chain intact.
 
 ## Trying it against the live API
 
+Auth is on by default: every call needs an `X-API-Key` header, and the role is
+resolved from that key server-side. The body's `actor` is still required by the
+request models (it is validated but NOT trusted for authorization). Dev default
+keys: `dev-readonly-key`, `dev-operator-key`, `dev-admin-key`.
+
 ```bash
 make run   # in one terminal
-# scenario 1 (ALLOW)
-curl -s localhost:8080/v1/execute -d '{"actor":{"actor_id":"svc-readonly-agent","role":"readonly"},"call":{"tool":"ec2:list_instances","arguments":{}}}' -H 'content-type: application/json'
-# scenario 4 (approval): capture approval_id, then
-curl -s -X POST localhost:8080/v1/approvals/<id>/approve -d '{"approver_id":"alice"}' -H 'content-type: application/json'
-curl -s -X POST localhost:8080/v1/approvals/<id>/execute
-curl -s localhost:8080/v1/audit/verify | python3 -m json.tool
+
+# scenario 1 (ALLOW) — readonly key
+curl -s localhost:8080/v1/execute \
+  -H 'content-type: application/json' -H 'X-API-Key: dev-readonly-key' \
+  -d '{"actor":{"actor_id":"svc-readonly-agent","role":"readonly"},"call":{"tool":"ec2:list_instances","arguments":{"region":"us-east-1"}}}'
+
+# scenario 4 (approval) — operator requests, admin approves + executes.
+# The requester uses the operator key:
+curl -s localhost:8080/v1/execute \
+  -H 'content-type: application/json' -H 'X-API-Key: dev-operator-key' \
+  -d '{"actor":{"actor_id":"svc-cloud-ops","role":"operator"},"call":{"tool":"data:export","arguments":{"dataset":"customers","fields":["customer_id","email"],"format":"csv","limit":500}}}'
+# capture approval_id from the 202 response, then approve + execute with the ADMIN key
+# (separation of duties: the approver must differ from the requester; the body
+# approver_id is ignored — the authenticated admin is recorded):
+curl -s -X POST localhost:8080/v1/approvals/<id>/approve \
+  -H 'content-type: application/json' -H 'X-API-Key: dev-admin-key' -d '{}'
+curl -s -X POST localhost:8080/v1/approvals/<id>/execute -H 'X-API-Key: dev-admin-key'
+curl -s localhost:8080/v1/audit/verify -H 'X-API-Key: dev-admin-key' | python3 -m json.tool
 ```

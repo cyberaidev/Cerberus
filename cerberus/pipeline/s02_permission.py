@@ -4,6 +4,7 @@ A local role->action pre-check that runs *before* the external policy engine so
 that even a misconfigured or compromised OPA cannot grant an action the role has
 no business performing. On failure it halts with DENY.
 """
+
 from __future__ import annotations
 
 from cerberus.models.decisions import StageVerdict

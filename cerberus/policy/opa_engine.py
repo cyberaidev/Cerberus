@@ -8,6 +8,7 @@ When OPA is unreachable and ``policy_fallback_local`` is enabled, a built-in
 ``LocalRoleEngine`` mirrors the Rego rules using the same ``roles.json`` data so
 the gateway keeps enforcing policy (and unit tests run without OPA).
 """
+
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS base
+FROM python:3.11-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +13,11 @@ COPY agent ./agent
 COPY policies ./policies
 
 RUN pip install --upgrade pip && pip install .
+
+# Run as an unprivileged user. All runtime file access is read-only, and the
+# service listens on 8080 (>1024), so no root capabilities are required.
+RUN groupadd -r cerberus && useradd -r -g cerberus cerberus && chown -R cerberus:cerberus /app
+USER cerberus
 
 EXPOSE 8080
 

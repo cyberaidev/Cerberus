@@ -1,4 +1,5 @@
 """Decision pipeline."""
+
 from cerberus.pipeline.engine import CerberusEngine, get_engine
 from cerberus.pipeline.stage import PipelineContext, Stage
 

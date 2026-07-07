@@ -3,6 +3,7 @@
 The registry is the source of truth for which tools exist, their JSON schema,
 their sensitivity, and the risk-relevant metadata flags used by the pipeline.
 """
+
 from __future__ import annotations
 
 import json

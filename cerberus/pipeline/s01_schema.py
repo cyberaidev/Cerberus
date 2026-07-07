@@ -3,6 +3,7 @@
 Rejects unknown tools (allow-list) and validates arguments against the tool's
 JSON schema. Any failure halts the pipeline with DENY.
 """
+
 from __future__ import annotations
 
 from jsonschema import Draft7Validator

@@ -17,9 +17,8 @@ variable "environment" {
 }
 
 variable "container_image" {
-  description = "Container image URI for the Cerberus gateway."
+  description = "Container image URI for the Cerberus gateway (required; set per deploy)."
   type        = string
-  default     = "ghcr.io/example/cerberus:latest"
 }
 
 variable "container_port" {

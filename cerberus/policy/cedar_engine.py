@@ -4,6 +4,7 @@ Prefers the ``cedarpy`` binding; falls back to the ``cedar`` CLI via subprocess.
 Both paths are guarded so that the *absence* of Cedar never breaks the default
 OPA setup — construction raises ``CedarUnavailable`` which the factory handles.
 """
+
 from __future__ import annotations
 
 import json
@@ -21,13 +22,6 @@ _CEDAR_DIR = Path(__file__).resolve().parents[2] / "policies" / "cedar"
 _POLICIES = _CEDAR_DIR / "policies.cedar"
 _ENTITIES = _CEDAR_DIR / "entities.json"
 _SCHEMA = _CEDAR_DIR / "schema.cedarschema.json"
-
-_SENSITIVE_ACTIONS = {"data:export"}
-_FORBIDDEN_ACTIONS = {
-    "ec2:terminate_instances",
-    "secretsmanager:get_secret",
-    "ssm:get_parameter",
-}
 
 
 class CedarUnavailable(RuntimeError):
@@ -58,8 +52,7 @@ class CedarEngine(PolicyEngine):
             self._mode = "cli"
         else:
             raise CedarUnavailable(
-                "Neither cedarpy nor the cedar CLI is available; "
-                "install one or use the OPA engine."
+                "Neither cedarpy nor the cedar CLI is available; install one or use the OPA engine."
             )
         logger.info("cedar.engine_ready", mode=self._mode)
 
@@ -126,10 +119,21 @@ class CedarEngine(PolicyEngine):
         return self._decision_to_result(policy_input, allowed)
 
     def _decision_to_result(self, policy_input: PolicyInput, allowed: bool) -> PolicyResult:
+        from cerberus.policy.opa_engine import load_roles_data
+
+        # Derive forbidden/sensitive sets from roles.json (single source of
+        # truth, mirroring LocalRoleEngine / _static_decision) so they cannot
+        # drift from the Rego/local engines. NOTE: the .cedar file's `forbid`
+        # blocks are a MANUAL mirror of roles.json.forbidden_actions — the
+        # test_cedar_engine drift-guard test asserts they stay in sync.
+        roles = load_roles_data()
+        forbidden = set(roles.get("forbidden_actions", []))
+        sensitive = set(roles.get("sensitive_actions", []))
+
         action = policy_input.action
         approved = bool(policy_input.context.get("approved"))
         # 1. Explicit forbid always wins.
-        if action in _FORBIDDEN_ACTIONS:
+        if action in forbidden:
             return PolicyResult(deny=True, reasons=[f"'{action}' forbidden by Cedar policy"])
         # 2. Not permitted for this principal -> DENY (checked BEFORE the
         #    sensitivity gate so an unpermitted sensitive action denies rather
@@ -137,12 +141,19 @@ class CedarEngine(PolicyEngine):
         if not allowed:
             return PolicyResult(deny=True, reasons=[f"'{action}' not permitted by Cedar policy"])
         # 3. Permitted-but-sensitive requires approval unless already approved.
-        if action in _SENSITIVE_ACTIONS and not approved:
+        if action in sensitive and not approved:
             return PolicyResult(
                 require_approval=True,
                 reasons=[f"'{action}' requires approval per Cedar policy"],
             )
         return PolicyResult(allow=True)
+
+    async def reload(self) -> None:
+        """Clear the cached roles.json so derived forbidden/sensitive sets refresh
+        (mirrors OPAEngine.reload)."""
+        from cerberus.policy.opa_engine import load_roles_data
+
+        load_roles_data.cache_clear()
 
     def _static_decision(self, policy_input: PolicyInput) -> PolicyResult:
         """Fail-safe fallback used when the Cedar engine itself errors.

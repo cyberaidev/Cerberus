@@ -1,4 +1,5 @@
 """Admin routes — tool catalog and policy reload."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -16,9 +17,7 @@ router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 def _require_admin(principal: AuthenticatedPrincipal) -> None:
     if principal.role != ActorRole.ADMIN:
-        raise CerberusError(
-            f"admin role required (got '{principal.role.value}')", status_code=403
-        )
+        raise CerberusError(f"admin role required (got '{principal.role.value}')", status_code=403)
 
 
 @router.get("/tools")

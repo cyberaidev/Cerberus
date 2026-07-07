@@ -4,6 +4,7 @@ Used by the agent to turn a natural-language goal into a tool plan. When no API
 key is configured (``has_key`` False), callers should use their own deterministic
 offline plan so the demo runs standalone.
 """
+
 from __future__ import annotations
 
 import os
